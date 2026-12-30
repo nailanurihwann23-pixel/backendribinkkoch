@@ -9,6 +9,7 @@ import { ROUTES, buildPath } from '../../app/routes.jsx';
 import { getOrders, getProducts, getReportSummary } from '../../services/mockService.js';
 import { formatRupiah } from '../../utils/currency.js';
 import { ORDER_STATUS } from '../../data/mockOrders.js';
+import { getPaymentBadgeStyle } from '../../services/midtransService.js';
 import LoadingSpinner from '../../components/ui/LoadingSpinner.jsx';
 import ErrorState from '../../components/ui/ErrorState.jsx';
 
@@ -268,9 +269,19 @@ export default function DashboardPage() {
                           )}
                         </td>
                         <td>
-                          <span className={`badge ${getStatusBadgeClass(order.status)}`}>
-                            {order.status}
-                          </span>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                            <span className={`badge ${getStatusBadgeClass(order.status)}`}>
+                              {order.status}
+                            </span>
+                            {(() => {
+                              const pBadge = getPaymentBadgeStyle(order.paymentStatus);
+                              return (
+                                <span className={`badge ${pBadge.className}`} style={{ fontSize: '10px' }}>
+                                  {pBadge.label}
+                                </span>
+                              );
+                            })()}
+                          </div>
                         </td>
                       </tr>
                     );

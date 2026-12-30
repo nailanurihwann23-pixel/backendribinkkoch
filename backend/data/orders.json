@@ -1,4 +1,4 @@
-[
+﻿[
   {
     "id": "ORD-2026-001",
     "customerName": "Nama Pelanggan A",
@@ -110,10 +110,10 @@
         "subtotal": 0,
         "isCustom": true,
         "needsConsultation": true,
-        "customDescription": "Ukuran: Large (L) • Kertas: Hitam Elegan • Pita: Putih Mutiara • Tambahan: Kartu Ucapan Eksklusif, Lampu LED Fairy Light",
+        "customDescription": "Ukuran: Large (L) â€¢ Kertas: Hitam Elegan â€¢ Pita: Putih Mutiara â€¢ Tambahan: Kartu Ucapan Eksklusif, Lampu LED Fairy Light",
         "customDetails": {
           "type": "Money Bouquet",
-          "icon": "💵",
+          "icon": "ðŸ’µ",
           "size": "Large (L)",
           "flowers": null,
           "wrapColor": "Hitam Elegan",

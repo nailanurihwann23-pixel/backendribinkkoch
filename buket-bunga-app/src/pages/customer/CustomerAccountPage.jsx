@@ -11,7 +11,8 @@ import { ROUTES } from '../../app/routes.jsx';
 import { formatRupiah } from '../../utils/currency.js';
 import LoadingSpinner from '../../components/ui/LoadingSpinner.jsx';
 import PasswordInput from '../../components/ui/PasswordInput.jsx';
-import MidtransPayButton, { getPaymentBadgeStyle } from '../../components/payment/MidtransPayButton.jsx';
+import MidtransPayButton from '../../components/payment/MidtransPayButton.jsx';
+import { getPaymentBadgeStyle } from '../../services/midtransService.js';
 import { changePassword } from '../../services/mockService.js';
 
 

@@ -7,11 +7,8 @@ import { useState } from 'react';
 import {
   payWithMidtrans,
   verifyMidtransPayment,
-  getPaymentBadgeStyle,
   PAYMENT_STATUS,
 } from '../../services/midtransService.js';
-
-export { getPaymentBadgeStyle };
 
 export default function MidtransPayButton({ order, onPaymentUpdated, compact = false }) {
   const [paying, setPaying] = useState(false);

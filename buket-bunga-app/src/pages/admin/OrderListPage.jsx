@@ -5,8 +5,8 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getOrders, updateOrderStatus, verifyMidtransPayment } from '../../services/mockService.js';
-import { getPaymentBadgeStyle } from '../../components/payment/MidtransPayButton.jsx';
+import { getOrders, updateOrderStatus } from '../../services/mockService.js';
+import { verifyMidtransPayment, getPaymentBadgeStyle } from '../../services/midtransService.js';
 import { ORDER_STATUS } from '../../data/mockOrders.js';
 import { formatRupiah } from '../../utils/currency.js';
 import { ROUTES } from '../../app/routes.jsx';

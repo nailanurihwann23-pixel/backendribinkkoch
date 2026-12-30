@@ -12,7 +12,8 @@ import { required, validatePhone } from '../../utils/validation.js';
 import { ROUTES } from '../../app/routes.jsx';
 import LoadingSpinner from '../../components/ui/LoadingSpinner.jsx';
 import ErrorState from '../../components/ui/ErrorState.jsx';
-import MidtransPayButton, { getPaymentBadgeStyle } from '../../components/payment/MidtransPayButton.jsx';
+import MidtransPayButton from '../../components/payment/MidtransPayButton.jsx';
+import { getPaymentBadgeStyle } from '../../services/midtransService.js';
 
 const STATUS_STEPS = [
   { key: ORDER_STATUS.PENDING, label: 'Menunggu Konfirmasi', icon: '⏳' },
