@@ -13,6 +13,7 @@ import { useAuth } from '../../context/useAuth.js';
 import { useCart } from '../../context/useCart.js';
 import LoadingSpinner from '../../components/ui/LoadingSpinner.jsx';
 import MidtransPayButton from '../../components/payment/MidtransPayButton.jsx';
+import { payWithMidtrans } from '../../services/midtransService.js';
 
 export default function OrderFormPage() {
   const [searchParams] = useSearchParams();
@@ -124,9 +125,7 @@ export default function OrderFormPage() {
     }
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-
+  async function submitOrder(openMidtransImmediately = false) {
     // Jalankan validasi
     const validationRules = {
       customerName: () => required(formData.customerName) || (formData.customerName.trim().length < 3 ? 'Nama minimal 3 karakter.' : null),
@@ -195,11 +194,32 @@ export default function OrderFormPage() {
         clearCart();
       }
       setOrderSuccess(result);
+
+      // Jika pelanggan menekan tombol "Bayar Sekarang" di checkout, langsung buka Midtrans Snap
+      if (openMidtransImmediately && result?.id && Number(result.total) > 0) {
+        try {
+          await payWithMidtrans(result.id, {
+            onTransactionCreated: (tx) => {
+              if (tx?.order) setOrderSuccess(tx.order);
+            },
+            onSuccess: (updated) => updated && setOrderSuccess(updated),
+            onPending: (updated) => updated && setOrderSuccess(updated),
+            onClose: (updated) => updated && setOrderSuccess(updated),
+          });
+        } catch (payErr) {
+          alert(payErr.message || 'Pesanan tersimpan, silakan tekan Bayar Sekarang untuk membuka Midtrans.');
+        }
+      }
     } catch (err) {
       alert(err.message || 'Gagal memproses pesanan.');
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    await submitOrder(false);
   }
 
   function handleCopyOrderCode() {
@@ -581,15 +601,33 @@ export default function OrderFormPage() {
               />
             </div>
 
-            <button
-              id="btn-submit-order"
-              type="submit"
-              className="btn btn-primary btn-lg"
-              style={{ width: '100%' }}
-              disabled={submitting || (!hasCartItems && selectedProduct && selectedProduct.stock <= 0)}
-            >
-              {submitting ? '⏳ Memproses Pesanan...' : '🌸 Kirim & Konfirmasi Pesanan'}
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+              {!hasCustomConsultation && calculatedTotal > 0 && (
+                <button
+                  id="btn-pay-now-checkout"
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  style={{ width: '100%' }}
+                  disabled={submitting || (!hasCartItems && selectedProduct && selectedProduct.stock <= 0)}
+                  onClick={() => submitOrder(true)}
+                >
+                  {submitting ? '⏳ Menyiapkan Pembayaran...' : '💳 Bayar Sekarang'}
+                </button>
+              )}
+              <button
+                id="btn-submit-order"
+                type="submit"
+                className={!hasCustomConsultation && calculatedTotal > 0 ? 'btn btn-secondary' : 'btn btn-primary btn-lg'}
+                style={{ width: '100%' }}
+                disabled={submitting || (!hasCartItems && selectedProduct && selectedProduct.stock <= 0)}
+              >
+                {submitting
+                  ? '⏳ Memproses Pesanan...'
+                  : !hasCustomConsultation && calculatedTotal > 0
+                  ? '📝 Buat Pesanan (Bayar Nanti)'
+                  : '🌸 Kirim & Konfirmasi Pesanan'}
+              </button>
+            </div>
           </form>
 
           {/* Kotak Ringkasan Pesanan (Sticky) */}
@@ -640,15 +678,27 @@ export default function OrderFormPage() {
                   </span>
                 </div>
 
-                <button
-                  type="submit"
-                  form="order-checkout-form"
-                  className="btn btn-primary"
-                  style={{ width: '100%', marginTop: 'var(--space-2)' }}
-                  disabled={submitting}
-                >
-                  {submitting ? '⏳ Memproses Pesanan...' : '🌸 Kirim & Konfirmasi Pesanan'}
-                </button>
+                {!hasCustomConsultation && calculatedTotal > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ width: '100%', marginTop: 'var(--space-2)' }}
+                    disabled={submitting}
+                    onClick={() => submitOrder(true)}
+                  >
+                    {submitting ? '⏳ Menyiapkan Pembayaran...' : '💳 Bayar Sekarang'}
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    form="order-checkout-form"
+                    className="btn btn-primary"
+                    style={{ width: '100%', marginTop: 'var(--space-2)' }}
+                    disabled={submitting}
+                  >
+                    {submitting ? '⏳ Memproses Pesanan...' : '🌸 Kirim & Konfirmasi Pesanan'}
+                  </button>
+                )}
               </div>
             ) : selectedProduct ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -682,19 +732,31 @@ export default function OrderFormPage() {
                   </span>
                 </div>
 
+                {calculatedTotal > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ width: '100%', marginTop: 'var(--space-2)' }}
+                    disabled={submitting || (selectedProduct && selectedProduct.stock <= 0)}
+                    onClick={() => submitOrder(true)}
+                  >
+                    {submitting ? '⏳ Menyiapkan Pembayaran...' : '💳 Bayar Sekarang'}
+                  </button>
+                )}
+
                 <div
                   role="note"
                   style={{
-                    background: 'var(--color-yellow-soft)',
-                    border: '1px solid var(--color-yellow-primary)',
+                    background: 'var(--color-pink-soft)',
+                    border: '1px solid var(--color-pink-primary)',
                     borderRadius: 'var(--radius-sm)',
                     padding: 'var(--space-3)',
                     fontSize: '11px',
-                    color: 'var(--color-warning)',
+                    color: 'var(--color-pink-dark)',
                     marginTop: 'var(--space-2)',
                   }}
                 >
-                  ⚠️ <strong>Mode Demo:</strong> Pemesanan ini mensimulasikan pencatatan pesanan di mock service tanpa transaksi keuangan nyata.
+                  💳 <strong>Pembayaran Midtrans Snap:</strong> Mendukung QRIS, Transfer Bank / Virtual Account, GoPay, ShopeePay, DANA, dan metode lainnya.
                 </div>
               </div>
             ) : (

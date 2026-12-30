@@ -7,7 +7,8 @@ import { useState } from 'react';
 import {
   payWithMidtrans,
   verifyMidtransPayment,
-  PAYMENT_STATUS,
+  isPaidStatus,
+  isPendingStatus,
 } from '../../services/midtransService.js';
 
 export default function MidtransPayButton({ order, onPaymentUpdated, compact = false }) {
@@ -19,8 +20,8 @@ export default function MidtransPayButton({ order, onPaymentUpdated, compact = f
   if (!order) return null;
 
   const isCancelled = order.status === 'Dibatalkan';
-  const isPaid = order.paymentStatus === PAYMENT_STATUS.PAID;
-  const isPending = order.paymentStatus === PAYMENT_STATUS.PENDING;
+  const isPaid = isPaidStatus(order.paymentStatus);
+  const isPending = isPendingStatus(order.paymentStatus);
   const needsAdminPrice = !order.total || Number(order.total) <= 0;
 
   if (isCancelled) return null;
@@ -36,7 +37,7 @@ export default function MidtransPayButton({ order, onPaymentUpdated, compact = f
         }}
       >
         <span className="badge badge-done">
-          ✅ Lunas {order.paymentMethod ? `(${order.paymentMethod.replace(/_/g, ' ')})` : 'via Midtrans'}
+          ✅ LUNAS {order.paymentMethod ? `(${order.paymentMethod})` : 'via Midtrans'}
         </span>
       </div>
     );
@@ -53,10 +54,10 @@ export default function MidtransPayButton({ order, onPaymentUpdated, compact = f
   function applyUpdatedOrder(updatedOrder) {
     if (!updatedOrder) return;
     onPaymentUpdated?.(updatedOrder);
-    if (updatedOrder.paymentStatus === PAYMENT_STATUS.PAID) {
-      setMessage({ type: 'success', text: 'Pembayaran berhasil dikonfirmasi oleh Midtrans!' });
-    } else if (updatedOrder.paymentStatus === PAYMENT_STATUS.PENDING) {
-      setMessage({ type: 'info', text: 'Pembayaran tercatat menunggu penyelesaian di Midtrans.' });
+    if (isPaidStatus(updatedOrder.paymentStatus)) {
+      setMessage({ type: 'success', text: 'Pembayaran LUNAS! Berhasil dikonfirmasi oleh Midtrans.' });
+    } else if (isPendingStatus(updatedOrder.paymentStatus)) {
+      setMessage({ type: 'info', text: 'Pembayaran tercatat Pending menunggu penyelesaian di Midtrans.' });
     }
   }
 

@@ -21,6 +21,7 @@ export const ROUTES = {
   CUSTOMER_LOGIN:    '/login',
   CUSTOMER_REGISTER: '/register',
   CUSTOMER_ACCOUNT:  '/akun',
+  PAYMENT_HISTORY:   '/riwayat-pembayaran',
   CART:              '/keranjang',
 
   // Area admin

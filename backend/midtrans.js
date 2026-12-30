@@ -199,18 +199,44 @@ function verifyNotificationSignature({ order_id, status_code, gross_amount, sign
  */
 function mapMidtransStatus(transactionStatus, fraudStatus) {
   if (transactionStatus === 'capture') {
-    return fraudStatus === 'challenge' ? 'Menunggu Pembayaran' : 'Sudah Dibayar';
+    return fraudStatus === 'challenge' ? 'Pending' : 'LUNAS';
   }
   if (transactionStatus === 'settlement') {
-    return 'Sudah Dibayar';
+    return 'LUNAS';
   }
   if (transactionStatus === 'pending') {
-    return 'Menunggu Pembayaran';
+    return 'Pending';
   }
-  if (['deny', 'cancel', 'expire', 'failure'].includes(transactionStatus)) {
-    return 'Gagal / Kedaluwarsa';
+  if (transactionStatus === 'expire') {
+    return 'Kedaluwarsa';
+  }
+  if (transactionStatus === 'cancel') {
+    return 'Dibatalkan';
+  }
+  if (transactionStatus === 'deny' || transactionStatus === 'failure') {
+    return 'Ditolak';
   }
   return 'Belum Dibayar';
+}
+
+/**
+ * Format metode pembayaran Midtrans agar mudah dibaca pelanggan & admin
+ */
+function formatPaymentMethod(data = {}) {
+  const type = data.payment_type || '';
+  if (!type) return null;
+  if (type === 'qris') return 'QRIS';
+  if (type === 'gopay') return 'E-Wallet (GoPay)';
+  if (type === 'shopeepay') return 'E-Wallet (ShopeePay)';
+  if (type === 'dana') return 'E-Wallet (DANA)';
+  if (type === 'bank_transfer') {
+    const bank = data.va_numbers?.[0]?.bank || (data.permata_va_number ? 'Permata' : '');
+    return bank ? `Virtual Account (${String(bank).toUpperCase()})` : 'Transfer Bank / VA';
+  }
+  if (type === 'echannel') return 'Mandiri Bill / VA';
+  if (type === 'cstore') return data.store ? `Gerai (${String(data.store).toUpperCase()})` : 'Alfamart / Indomaret';
+  if (type === 'credit_card') return 'Kartu Kredit / Debit';
+  return type.replace(/_/g, ' ').toUpperCase();
 }
 
 module.exports = {
@@ -219,4 +245,5 @@ module.exports = {
   getTransactionStatus,
   verifyNotificationSignature,
   mapMidtransStatus,
+  formatPaymentMethod,
 };

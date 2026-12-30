@@ -66,19 +66,27 @@ if (!readJson('orders.json')) {
   writeJson('orders.json', SEED_ORDERS);
   console.log('✅ orders.json dibuat dengan data awal.');
 }
+if (!readJson('transactions.json')) {
+  writeJson('transactions.json', []);
+  console.log('✅ transactions.json dibuat untuk riwayat pembayaran.');
+}
 
 // ── Ekspor fungsi database ────────────────────────────────
 
 module.exports = {
   // PRODUCTS
-  getProducts:    () => readJson('products.json') || [],
-  saveProducts:   (data) => writeJson('products.json', data),
+  getProducts:      () => readJson('products.json') || [],
+  saveProducts:     (data) => writeJson('products.json', data),
 
   // USERS
-  getUsers:       () => readJson('users.json') || [],
-  saveUsers:      (data) => writeJson('users.json', data),
+  getUsers:         () => readJson('users.json') || [],
+  saveUsers:        (data) => writeJson('users.json', data),
 
   // ORDERS
-  getOrders:      () => readJson('orders.json') || [],
-  saveOrders:     (data) => writeJson('orders.json', data),
+  getOrders:        () => readJson('orders.json') || [],
+  saveOrders:       (data) => writeJson('orders.json', data),
+
+  // TRANSACTIONS (Riwayat Pembayaran Midtrans)
+  getTransactions:  () => readJson('transactions.json') || [],
+  saveTransactions: (data) => writeJson('transactions.json', data),
 };

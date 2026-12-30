@@ -188,6 +188,9 @@ export default function CustomerAccountPage() {
           <Link to={ROUTES.ORDER_FORM} className="btn btn-primary btn-sm">
             🌸 Pesan Buket Baru
           </Link>
+          <Link to={ROUTES.PAYMENT_HISTORY} className="btn btn-secondary btn-sm">
+            💳 Riwayat Pembayaran
+          </Link>
           <button onClick={logout} className="btn btn-secondary btn-sm">
             🚪 Keluar
           </button>

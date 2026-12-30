@@ -307,8 +307,53 @@ app.post('/api/auth/reset-password', (req, res) => {
 });
 
 // ════════════════════════════════════════════════════════════
-// PEMBAYARAN MIDTRANS (SNAP)
+// PEMBAYARAN MIDTRANS (SNAP) & RIWAYAT TRANSAKSI
 // ════════════════════════════════════════════════════════════
+
+function isAlreadyPaid(status) {
+  return status === 'LUNAS' || status === 'Sudah Dibayar';
+}
+
+function upsertTransactionRecord(order, midData = {}, nextStatus, formattedMethod) {
+  const transactions = db.getTransactions();
+  const targetMidId  = midData.order_id || order.midtransOrderId;
+  const now          = new Date().toISOString();
+  const txId         = midData.transaction_id || targetMidId || `TRX-${Date.now()}`;
+
+  const existingIdx = transactions.findIndex(
+    (t) =>
+      (targetMidId && t.midtransOrderId === targetMidId) ||
+      (midData.transaction_id && t.transactionId === midData.transaction_id)
+  );
+
+  const existing = existingIdx > -1 ? transactions[existingIdx] : {};
+  const record = {
+    id:                 existing.id || txId,
+    transactionId:      midData.transaction_id || existing.transactionId || txId,
+    midtransOrderId:    targetMidId || existing.midtransOrderId || null,
+    orderId:            order.id,
+    userId:             order.userId || null,
+    phone:              order.phone || '',
+    customerName:       order.customerName,
+    amount:             Math.round(Number(midData.gross_amount ?? order.total) || 0),
+    paymentMethod:      formattedMethod || existing.paymentMethod || 'Menunggu Pilihan',
+    transactionDate:    midData.transaction_time || existing.transactionDate || now,
+    paymentStatus:      nextStatus || existing.paymentStatus || 'Pending',
+    rawMidtransStatus:  midData.transaction_status || existing.rawMidtransStatus || 'created',
+    statusCode:         midData.status_code || existing.statusCode || null,
+    snapRedirectUrl:    order.snapRedirectUrl || existing.snapRedirectUrl || null,
+    paidAt:             isAlreadyPaid(nextStatus) ? (existing.paidAt || now) : existing.paidAt || null,
+    updatedAt:          now,
+  };
+
+  if (existingIdx > -1) {
+    transactions[existingIdx] = record;
+  } else {
+    transactions.push(record);
+  }
+  db.saveTransactions(transactions);
+  return record;
+}
 
 // GET /api/payment/config — info clientKey & snapJsUrl untuk frontend
 app.get('/api/payment/config', (_req, res) => {
@@ -319,6 +364,38 @@ app.get('/api/payment/config', (_req, res) => {
     isProduction: cfg.isProduction,
     isConfigured: cfg.isConfigured,
   });
+});
+
+// GET /api/payment/transactions — semua riwayat transaksi pembayaran (Admin)
+app.get('/api/payment/transactions', (_req, res) => {
+  const transactions = db.getTransactions();
+  res.json(transactions.slice().sort((a, b) => new Date(b.updatedAt || b.transactionDate) - new Date(a.updatedAt || a.transactionDate)));
+});
+
+// GET /api/payment/transactions/customer/:phoneOrUserId — riwayat pembayaran pelanggan
+app.get('/api/payment/transactions/customer/:phoneOrUserId', (req, res) => {
+  const raw        = req.params.phoneOrUserId || '';
+  const cleanPhone = raw.replace(/\D/g, '');
+  const orders     = db.getOrders();
+  const matchingOrderIds = new Set(
+    orders
+      .filter((o) => {
+        const storedPhone = (o.phone || '').replace(/\D/g, '');
+        return (cleanPhone && storedPhone === cleanPhone) || o.userId === raw;
+      })
+      .map((o) => o.id)
+  );
+
+  const transactions = db.getTransactions().filter((t) => {
+    const tPhone = (t.phone || '').replace(/\D/g, '');
+    return (
+      matchingOrderIds.has(t.orderId) ||
+      (cleanPhone && tPhone === cleanPhone) ||
+      t.userId === raw
+    );
+  });
+
+  res.json(transactions.sort((a, b) => new Date(b.updatedAt || b.transactionDate) - new Date(a.updatedAt || a.transactionDate)));
 });
 
 // POST /api/payment/create-transaction — buat token Snap Midtrans untuk pesanan
@@ -332,11 +409,50 @@ app.post('/api/payment/create-transaction', async (req, res) => {
     if (idx === -1) return res.status(404).json({ error: `Pesanan "${orderId}" tidak ditemukan.` });
 
     const order = orders[idx];
-    if (order.paymentStatus === 'Sudah Dibayar') {
-      return res.status(400).json({ error: 'Pesanan ini sudah dibayar.' });
+    if (isAlreadyPaid(order.paymentStatus)) {
+      return res.status(400).json({ error: 'Pesanan ini sudah LUNAS dan tidak dapat dibayar ulang.' });
     }
     if (!order.total || Number(order.total) <= 0) {
       return res.status(400).json({ error: 'Harga pesanan belum ditetapkan. Silakan tunggu konfirmasi Admin.' });
+    }
+
+    // Cegah pembayaran ganda: jika sudah ada midtransOrderId sebelumnya, cek dulu ke Midtrans
+    if (order.midtransOrderId) {
+      try {
+        const existingStatus = await midtrans.getTransactionStatus(order.midtransOrderId);
+        if (existingStatus && existingStatus.status_code !== '404') {
+          const mapped = midtrans.mapMidtransStatus(existingStatus.transaction_status, existingStatus.fraud_status);
+          if (isAlreadyPaid(mapped)) {
+            const method = midtrans.formatPaymentMethod(existingStatus);
+            const now = new Date().toISOString();
+            orders[idx] = {
+              ...order,
+              paymentStatus: 'LUNAS',
+              paymentMethod: method || order.paymentMethod,
+              transactionId: existingStatus.transaction_id || order.transactionId,
+              paidAt: order.paidAt || now,
+              updatedAt: now,
+            };
+            db.saveOrders(orders);
+            upsertTransactionRecord(orders[idx], existingStatus, 'LUNAS', method);
+            return res.status(400).json({ error: 'Pembayaran untuk pesanan ini sudah LUNAS.', order: orders[idx] });
+          }
+        } else if (order.snapToken && order.snapRedirectUrl && order.paymentStatus === 'Pending') {
+          // Reuse token aktif jika pelanggan hanya menutup popup sebelum memilih metode bayar
+          const cfg = midtrans.getMidtransConfig();
+          return res.json({
+            token:           order.snapToken,
+            redirectUrl:     order.snapRedirectUrl,
+            midtransOrderId: order.midtransOrderId,
+            clientKey:       cfg.clientKey,
+            snapJsUrl:       cfg.snapJsUrl,
+            isProduction:    cfg.isProduction,
+            order,
+          });
+        }
+      } catch {
+        // lanjut buat transaksi baru jika cek status sebelumnya gagal
+      }
     }
 
     const snap = await midtrans.createSnapTransaction(order);
@@ -346,10 +462,11 @@ app.post('/api/payment/create-transaction', async (req, res) => {
       midtransOrderId: snap.midtransOrderId,
       snapToken:       snap.token,
       snapRedirectUrl: snap.redirectUrl,
-      paymentStatus:   order.paymentStatus === 'Sudah Dibayar' ? 'Sudah Dibayar' : 'Menunggu Pembayaran',
+      paymentStatus:   'Pending',
       updatedAt:       new Date().toISOString(),
     };
     db.saveOrders(orders);
+    upsertTransactionRecord(orders[idx], { order_id: snap.midtransOrderId, gross_amount: order.total }, 'Pending', null);
 
     res.json({
       token:           snap.token,
@@ -383,22 +500,30 @@ app.post('/api/payment/verify/:orderId', async (req, res) => {
       return res.json({ order, midtrans: midStatus });
     }
 
+    // Validasi nominal pembayaran dengan total pesanan di database
+    if (midStatus.gross_amount !== undefined && Math.round(Number(midStatus.gross_amount)) !== Math.round(Number(order.total))) {
+      return res.status(400).json({ error: 'Nominal pembayaran Midtrans tidak sesuai dengan total pesanan di database.' });
+    }
+
     const nextPaymentStatus = midtrans.mapMidtransStatus(
       midStatus.transaction_status,
       midStatus.fraud_status
     );
+    const formattedMethod = midtrans.formatPaymentMethod(midStatus);
     const now = new Date().toISOString();
 
     orders[idx] = {
       ...order,
       paymentStatus: nextPaymentStatus,
-      paymentMethod: midStatus.payment_type || order.paymentMethod || null,
-      paidAt:        nextPaymentStatus === 'Sudah Dibayar' ? (order.paidAt || now) : order.paidAt,
+      paymentMethod: formattedMethod || order.paymentMethod || null,
+      transactionId: midStatus.transaction_id || order.transactionId || targetMidtransId,
+      paidAt:        isAlreadyPaid(nextPaymentStatus) ? (order.paidAt || now) : order.paidAt,
       updatedAt:     now,
     };
     db.saveOrders(orders);
+    const transaction = upsertTransactionRecord(orders[idx], midStatus, nextPaymentStatus, formattedMethod);
 
-    res.json({ order: orders[idx], midtrans: midStatus });
+    res.json({ order: orders[idx], transaction, midtrans: midStatus });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Gagal memverifikasi status pembayaran.' });
   }
@@ -408,6 +533,8 @@ app.post('/api/payment/verify/:orderId', async (req, res) => {
 app.post('/api/payment/notification', (req, res) => {
   try {
     const notif = req.body || {};
+
+    // 1. Verifikasi SHA-512 signature webhook Midtrans
     if (!midtrans.verifyNotificationSignature(notif)) {
       return res.status(401).json({ error: 'Signature Midtrans tidak valid.' });
     }
@@ -420,20 +547,42 @@ app.post('/api/payment/notification', (req, res) => {
       return res.status(404).json({ error: 'Order tidak ditemukan.' });
     }
 
+    const order = orders[idx];
+
+    // 2. Validasi nominal pembayaran dengan total pesanan di database
+    if (Math.round(Number(notif.gross_amount)) !== Math.round(Number(order.total))) {
+      return res.status(400).json({ error: 'Nominal pembayaran tidak sesuai dengan total pesanan di database.' });
+    }
+
+    // 3. Idempotency: cegah pemrosesan notifikasi ganda
+    const transactions = db.getTransactions();
+    const alreadyProcessed = transactions.some(
+      (t) =>
+        notif.transaction_id &&
+        t.transactionId === notif.transaction_id &&
+        t.rawMidtransStatus === notif.transaction_status
+    );
+    if (alreadyProcessed || (isAlreadyPaid(order.paymentStatus) && midtrans.mapMidtransStatus(notif.transaction_status, notif.fraud_status) === 'LUNAS')) {
+      return res.json({ success: true, duplicate: true, paymentStatus: order.paymentStatus });
+    }
+
     const nextPaymentStatus = midtrans.mapMidtransStatus(
       notif.transaction_status,
       notif.fraud_status
     );
+    const formattedMethod = midtrans.formatPaymentMethod(notif);
     const now = new Date().toISOString();
 
     orders[idx] = {
-      ...orders[idx],
+      ...order,
       paymentStatus: nextPaymentStatus,
-      paymentMethod: notif.payment_type || orders[idx].paymentMethod || null,
-      paidAt:        nextPaymentStatus === 'Sudah Dibayar' ? (orders[idx].paidAt || now) : orders[idx].paidAt,
+      paymentMethod: formattedMethod || order.paymentMethod || null,
+      transactionId: notif.transaction_id || order.transactionId || notif.order_id,
+      paidAt:        isAlreadyPaid(nextPaymentStatus) ? (order.paidAt || now) : order.paidAt,
       updatedAt:     now,
     };
     db.saveOrders(orders);
+    upsertTransactionRecord(orders[idx], notif, nextPaymentStatus, formattedMethod);
 
     res.json({ success: true, paymentStatus: nextPaymentStatus });
   } catch (err) {

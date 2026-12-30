@@ -29,6 +29,7 @@ export default function CustomerFooter() {
             <Link to={ROUTES.CUSTOM_BOUQUET}>Custom Buket</Link>
             <Link to={ROUTES.ORDER_FORM}>Pesan Sekarang</Link>
             <Link to={ROUTES.ORDER_STATUS}>Cek Status Pesanan</Link>
+            <Link to={ROUTES.PAYMENT_HISTORY}>Riwayat Pembayaran</Link>
             <Link to={ROUTES.CONTACT}>Kontak &amp; Bantuan</Link>
           </nav>
         </div>

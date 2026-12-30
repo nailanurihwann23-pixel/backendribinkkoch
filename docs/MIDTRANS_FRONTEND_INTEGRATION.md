@@ -16,9 +16,11 @@ Dokumentasi panduan dan referensi integrasi **Midtrans Snap (Sandbox / Productio
 | Method & Path | Akses | Kegunaan |
 | :--- | :--- | :--- |
 | `GET /api/payment/config` | Publik | Mengambil `{ clientKey, snapJsUrl, isProduction, isConfigured }` tanpa membocorkan `Server Key`. |
-| `POST /api/payment/create-transaction` | Publik | Mengirim `{ orderId }` untuk membuat Snap `token`, `redirectUrl`, dan `midtransOrderId` unik di Midtrans, lalu memperbarui status order menjadi `Menunggu Pembayaran`. |
-| `POST /api/payment/verify/:orderId` | Publik | Mengecek status transaksi langsung ke Midtrans API v2 (`/v2/:midtransOrderId/status`) dan menyinkronkan `paymentStatus`, `paymentMethod`, serta `paidAt` di `backend/data/orders.json`. |
-| `POST /api/payment/notification` | Webhook Midtrans | Menerima callback status transaksi dari server Midtrans dengan validasi SHA-512 signature (`MIDTRANS_SERVER_KEY` / `MIDTRANS_SIGNATURE_KEY`). |
+| `POST /api/payment/create-transaction` | Publik | Mengirim `{ orderId }` untuk membuat Snap `token`, `redirectUrl`, dan `midtransOrderId` unik di Midtrans, lalu memperbarui status order menjadi `Pending` serta menyimpan transaksi awal ke `backend/data/transactions.json`. |
+| `POST /api/payment/verify/:orderId` | Publik | Mengecek status transaksi langsung ke Midtrans API v2 (`/v2/:midtransOrderId/status`), memvalidasi nominal, dan menyinkronkan `paymentStatus` (`LUNAS`, `Pending`, `Kedaluwarsa`, `Dibatalkan`, `Ditolak`), `paymentMethod`, serta `paidAt` di `orders.json` dan `transactions.json`. |
+| `GET /api/payment/transactions` | Admin | Mengambil seluruh riwayat transaksi pembayaran dari `backend/data/transactions.json`. |
+| `GET /api/payment/transactions/customer/:phoneOrUserId` | Pelanggan | Mengambil riwayat transaksi pembayaran milik pelanggan untuk halaman `PaymentHistoryPage.jsx` (`/riwayat-pembayaran`). |
+| `POST /api/payment/notification` | Webhook Midtrans | Menerima callback status transaksi dari server Midtrans dengan validasi SHA-512 signature (`MIDTRANS_SERVER_KEY` / `MIDTRANS_SIGNATURE_KEY`), validasi nominal pesanan, dan proteksi idempotency agar notifikasi ganda tidak diproses ulang. |
 
 ### Contoh Response `POST /api/payment/create-transaction`
 
@@ -40,7 +42,7 @@ Response (`200 OK`):
   "isProduction": false,
   "order": {
     "id": "ORD-2026-005",
-    "paymentStatus": "Menunggu Pembayaran"
+    "paymentStatus": "Pending"
   }
 }
 ```
@@ -57,6 +59,8 @@ import {
   getPaymentConfig,
   createMidtransTransaction,
   verifyMidtransPayment,
+  getAllPaymentTransactions,
+  getCustomerPaymentTransactions,
   loadMidtransSnap,
   payWithMidtrans,
   getPaymentBadgeStyle,
@@ -67,9 +71,11 @@ import {
 
 - **`PAYMENT_STATUS`**:
   - `UNPAID`: `'Belum Dibayar'`
-  - `PENDING`: `'Menunggu Pembayaran'`
-  - `PAID`: `'Sudah Dibayar'`
-  - `FAILED`: `'Gagal / Kedaluwarsa'`
+  - `PENDING`: `'Pending'`
+  - `PAID`: `'LUNAS'`
+  - `EXPIRED`: `'Kedaluwarsa'`
+  - `CANCELLED`: `'Dibatalkan'`
+  - `DENIED`: `'Ditolak'`
 - **`getPaymentConfig()`**: Mengambil konfigurasi publik Midtrans dari backend (`GET /api/payment/config`).
 - **`createMidtransTransaction(orderId)`**: Membuat token Snap Midtrans untuk `orderId` tertentu. Mengembalikan error jika `order.total <= 0` (misalnya pesanan Custom Buket yang belum dikonfirmasi harganya oleh Admin) atau sudah berstatus `Sudah Dibayar`.
 - **`verifyMidtransPayment(orderId, midtransOrderId?)`**: Memanggil backend untuk mengecek status terbaru ke Midtrans dan mengembalikan `{ order, midtrans }`.

@@ -32,6 +32,7 @@ import CustomerRegisterPage from './pages/customer/CustomerRegisterPage.jsx';
 import CustomerAccountPage from './pages/customer/CustomerAccountPage.jsx';
 import CartPage from './pages/customer/CartPage.jsx';
 import CustomBouquetPage from './pages/customer/CustomBouquetPage.jsx';
+import PaymentHistoryPage from './pages/customer/PaymentHistoryPage.jsx';
 
 // Admin Pages
 import LoginPage from './pages/admin/LoginPage.jsx';
@@ -76,6 +77,7 @@ export default function App() {
               <Route path="login" element={<CustomerLoginPage />} />
               <Route path="register" element={<CustomerRegisterPage />} />
               <Route path="akun" element={<CustomerAccountPage />} />
+              <Route path="riwayat-pembayaran" element={<PaymentHistoryPage />} />
               <Route path="keranjang" element={<CartPage />} />
             </Route>
 

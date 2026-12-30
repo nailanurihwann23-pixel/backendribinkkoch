@@ -6,7 +6,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getOrders, updateOrderStatus } from '../../services/mockService.js';
-import { verifyMidtransPayment, getPaymentBadgeStyle } from '../../services/midtransService.js';
+import { verifyMidtransPayment, getPaymentBadgeStyle, isPaidStatus } from '../../services/midtransService.js';
 import { ORDER_STATUS } from '../../data/mockOrders.js';
 import { formatRupiah } from '../../utils/currency.js';
 import { ROUTES } from '../../app/routes.jsx';
@@ -505,12 +505,15 @@ export default function OrderListPage() {
                 }}
               >
                 <span>Status Pembayaran Midtrans:</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                   {(() => {
                     const pBadge = getPaymentBadgeStyle(selectedOrder.paymentStatus);
                     return <span className={`badge ${pBadge.className}`}>{pBadge.label}</span>;
                   })()}
-                  {selectedOrder.midtransOrderId && selectedOrder.paymentStatus !== 'Sudah Dibayar' && (
+                  {selectedOrder.paymentMethod && (
+                    <span style={{ color: 'var(--color-text-secondary)' }}>({selectedOrder.paymentMethod})</span>
+                  )}
+                  {selectedOrder.midtransOrderId && !isPaidStatus(selectedOrder.paymentStatus) && (
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
@@ -531,6 +534,53 @@ export default function OrderListPage() {
                   )}
                 </div>
               </div>
+
+              {isPaidStatus(selectedOrder.paymentStatus) && selectedOrder.status === ORDER_STATUS.PENDING && (
+                <div
+                  style={{
+                    marginTop: 'var(--space-3)',
+                    padding: 'var(--space-3)',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--color-success-soft)',
+                    border: '1px solid var(--color-success)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 'var(--space-2)',
+                    fontSize: 'var(--font-size-xs)',
+                  }}
+                >
+                  <span style={{ color: 'var(--color-success)', fontWeight: 600 }}>
+                    ✅ Pembayaran sudah LUNAS — pesanan siap diproses!
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={updatingStatus}
+                    onClick={async () => {
+                      try {
+                        setUpdatingStatus(true);
+                        const updated = await updateOrderStatus(selectedOrder.id, ORDER_STATUS.PROCESSING, {
+                          total: agreedTotal,
+                          adminNote,
+                        });
+                        setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+                        setSelectedOrder(updated);
+                        setNewStatus(updated.status);
+                        setFeedback({
+                          type: 'success',
+                          text: `Pesanan ${updated.id} sudah LUNAS dan mulai diproses.`,
+                        });
+                      } finally {
+                        setUpdatingStatus(false);
+                      }
+                    }}
+                  >
+                    ✂️ Proses Pesanan Sekarang
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Form Ubah Status & Harga Konsultasi */}

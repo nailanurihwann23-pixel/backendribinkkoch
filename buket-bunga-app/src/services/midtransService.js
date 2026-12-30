@@ -5,6 +5,7 @@
  * - Mengambil konfigurasi clientKey & Snap.js URL dari backend (/api/payment/config)
  * - Membuat transaksi Snap Midtrans (/api/payment/create-transaction)
  * - Memverifikasi status pembayaran ke Midtrans (/api/payment/verify/:orderId)
+ * - Mengambil riwayat transaksi pembayaran (/api/payment/transactions/...)
  * - Membuka popup Midtrans Snap (`payWithMidtrans`) beserta fallback redirect URL
  *
  * Sistem Informasi Buket Bunga — RIBINKKOCH
@@ -15,11 +16,21 @@ import { loadMidtransSnap } from '../utils/midtrans.js';
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export const PAYMENT_STATUS = {
-  UNPAID:  'Belum Dibayar',
-  PENDING: 'Menunggu Pembayaran',
-  PAID:    'Sudah Dibayar',
-  FAILED:  'Gagal / Kedaluwarsa',
+  UNPAID:    'Belum Dibayar',
+  PENDING:   'Pending',
+  PAID:      'LUNAS',
+  EXPIRED:   'Kedaluwarsa',
+  CANCELLED: 'Dibatalkan',
+  DENIED:    'Ditolak',
 };
+
+export function isPaidStatus(status) {
+  return status === PAYMENT_STATUS.PAID || status === 'Sudah Dibayar';
+}
+
+export function isPendingStatus(status) {
+  return status === PAYMENT_STATUS.PENDING || status === 'Menunggu Pembayaran';
+}
 
 async function paymentFetch(path, options = {}) {
   const res = await fetch(`${BASE_URL}${path}`, {
@@ -69,6 +80,29 @@ export async function verifyMidtransPayment(orderId, midtransOrderId) {
 }
 
 /**
+ * Ambil semua riwayat transaksi pembayaran (Admin)
+ */
+export async function getAllPaymentTransactions() {
+  try {
+    return await paymentFetch('/payment/transactions');
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Ambil riwayat transaksi pembayaran milik pelanggan berdasarkan No. HP / userId
+ */
+export async function getCustomerPaymentTransactions(phoneOrUserId) {
+  if (!phoneOrUserId) return [];
+  try {
+    return await paymentFetch(`/payment/transactions/customer/${encodeURIComponent(phoneOrUserId)}`);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Alur lengkap pembayaran Snap:
  * 1. Membuat Snap token di backend
  * 2. Memuat Midtrans Snap.js secara dinamis
@@ -113,16 +147,22 @@ export async function payWithMidtrans(orderId, callbacks = {}) {
  * Helper label dan class badge status pembayaran untuk UI
  */
 export function getPaymentBadgeStyle(paymentStatus) {
-  switch (paymentStatus) {
-    case PAYMENT_STATUS.PAID:
-      return { className: 'badge-done', label: '✅ Sudah Dibayar' };
-    case PAYMENT_STATUS.PENDING:
-      return { className: 'badge-pending', label: '⏳ Menunggu Pembayaran' };
-    case PAYMENT_STATUS.FAILED:
-      return { className: 'badge-cancelled', label: '❌ Gagal / Kedaluwarsa' };
-    default:
-      return { className: 'badge-out-of-stock', label: '💳 Belum Dibayar' };
+  if (isPaidStatus(paymentStatus)) {
+    return { className: 'badge-done', label: '✅ LUNAS' };
   }
+  if (isPendingStatus(paymentStatus)) {
+    return { className: 'badge-pending', label: '⏳ Pending' };
+  }
+  if (paymentStatus === PAYMENT_STATUS.EXPIRED) {
+    return { className: 'badge-cancelled', label: '⌛ Kedaluwarsa' };
+  }
+  if (paymentStatus === PAYMENT_STATUS.CANCELLED) {
+    return { className: 'badge-cancelled', label: '🚫 Dibatalkan' };
+  }
+  if (paymentStatus === PAYMENT_STATUS.DENIED || paymentStatus === 'Gagal / Kedaluwarsa') {
+    return { className: 'badge-cancelled', label: '❌ Ditolak / Gagal' };
+  }
+  return { className: 'badge-out-of-stock', label: '💳 Belum Dibayar' };
 }
 
 export { loadMidtransSnap };

@@ -66,13 +66,23 @@ export default function CustomerHeader() {
                   ⚙️ Admin Panel
                 </Link>
               ) : (
-                <Link
-                  to={ROUTES.CUSTOMER_ACCOUNT}
-                  className="btn btn-secondary btn-sm"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                >
-                  👤 {user.name ? user.name.split(' ')[0] : 'Akun'}
-                </Link>
+                <>
+                  <Link
+                    to={ROUTES.CUSTOMER_ACCOUNT}
+                    className="btn btn-secondary btn-sm"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    👤 {user.name ? user.name.split(' ')[0] : 'Akun'}
+                  </Link>
+                  <Link
+                    to={ROUTES.PAYMENT_HISTORY}
+                    className="btn btn-secondary btn-sm"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    title="Riwayat Pembayaran"
+                  >
+                    💳 Pembayaran
+                  </Link>
+                </>
               )}
               <button
                 onClick={handleLogout}
@@ -217,13 +227,22 @@ export default function CustomerHeader() {
                   ⚙️ Admin Panel
                 </Link>
               ) : (
-                <Link
-                  to={ROUTES.CUSTOMER_ACCOUNT}
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setMobileOpen(false)}
-                >
-                  👤 Akun Saya ({user.name})
-                </Link>
+                <>
+                  <Link
+                    to={ROUTES.CUSTOMER_ACCOUNT}
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    👤 Akun Saya ({user.name})
+                  </Link>
+                  <Link
+                    to={ROUTES.PAYMENT_HISTORY}
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    💳 Riwayat Pembayaran
+                  </Link>
+                </>
               )}
               <button
                 onClick={() => {
