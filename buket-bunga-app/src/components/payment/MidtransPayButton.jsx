@@ -5,24 +5,13 @@
 
 import { useState } from 'react';
 import {
-  createMidtransTransaction,
+  payWithMidtrans,
   verifyMidtransPayment,
+  getPaymentBadgeStyle,
   PAYMENT_STATUS,
-} from '../../services/mockService.js';
-import { loadMidtransSnap } from '../../utils/midtrans.js';
+} from '../../services/midtransService.js';
 
-export function getPaymentBadgeStyle(paymentStatus) {
-  switch (paymentStatus) {
-    case PAYMENT_STATUS.PAID:
-      return { className: 'badge-done', label: '✅ Sudah Dibayar' };
-    case PAYMENT_STATUS.PENDING:
-      return { className: 'badge-pending', label: '⏳ Menunggu Pembayaran' };
-    case PAYMENT_STATUS.FAILED:
-      return { className: 'badge-cancelled', label: '❌ Gagal / Kedaluwarsa' };
-    default:
-      return { className: 'badge-out-of-stock', label: '💳 Belum Dibayar' };
-  }
-}
+export { getPaymentBadgeStyle };
 
 export default function MidtransPayButton({ order, onPaymentUpdated, compact = false }) {
   const [paying, setPaying] = useState(false);
@@ -64,18 +53,21 @@ export default function MidtransPayButton({ order, onPaymentUpdated, compact = f
     );
   }
 
+  function applyUpdatedOrder(updatedOrder) {
+    if (!updatedOrder) return;
+    onPaymentUpdated?.(updatedOrder);
+    if (updatedOrder.paymentStatus === PAYMENT_STATUS.PAID) {
+      setMessage({ type: 'success', text: 'Pembayaran berhasil dikonfirmasi oleh Midtrans!' });
+    } else if (updatedOrder.paymentStatus === PAYMENT_STATUS.PENDING) {
+      setMessage({ type: 'info', text: 'Pembayaran tercatat menunggu penyelesaian di Midtrans.' });
+    }
+  }
+
   async function syncVerification(targetMidtransId) {
     try {
       setChecking(true);
       const res = await verifyMidtransPayment(order.id, targetMidtransId);
-      if (res?.order) {
-        onPaymentUpdated?.(res.order);
-        if (res.order.paymentStatus === PAYMENT_STATUS.PAID) {
-          setMessage({ type: 'success', text: 'Pembayaran berhasil dikonfirmasi oleh Midtrans!' });
-        } else if (res.order.paymentStatus === PAYMENT_STATUS.PENDING) {
-          setMessage({ type: 'info', text: 'Pembayaran tercatat menunggu penyelesaian di Midtrans.' });
-        }
-      }
+      applyUpdatedOrder(res?.order);
     } catch (err) {
       setMessage({ type: 'error', text: err.message || 'Gagal memverifikasi status pembayaran.' });
     } finally {
@@ -87,38 +79,24 @@ export default function MidtransPayButton({ order, onPaymentUpdated, compact = f
     setPaying(true);
     setMessage(null);
     try {
-      const tx = await createMidtransTransaction(order.id);
-      if (tx?.redirectUrl) setFallbackUrl(tx.redirectUrl);
-      if (tx?.order) onPaymentUpdated?.(tx.order);
-
-      try {
-        const snap = await loadMidtransSnap(tx.snapJsUrl, tx.clientKey);
-        snap.pay(tx.token, {
-          onSuccess: () => {
-            syncVerification(tx.midtransOrderId);
-          },
-          onPending: () => {
-            syncVerification(tx.midtransOrderId);
-          },
-          onError: () => {
-            setMessage({ type: 'error', text: 'Pembayaran gagal diproses. Silakan coba lagi.' });
-          },
-          onClose: () => {
-            syncVerification(tx.midtransOrderId);
-          },
-        });
-      } catch {
-        // Fallback jika popup Snap gagal dimuat (buka halaman pembayaran Midtrans langsung)
-        if (tx?.redirectUrl) {
-          window.open(tx.redirectUrl, '_blank', 'noopener,noreferrer');
+      await payWithMidtrans(order.id, {
+        onTransactionCreated: (tx) => {
+          if (tx?.redirectUrl) setFallbackUrl(tx.redirectUrl);
+          if (tx?.order) onPaymentUpdated?.(tx.order);
+        },
+        onSuccess: (updated) => applyUpdatedOrder(updated),
+        onPending: (updated) => applyUpdatedOrder(updated),
+        onClose: (updated) => applyUpdatedOrder(updated),
+        onError: () => {
+          setMessage({ type: 'error', text: 'Pembayaran gagal diproses. Silakan coba lagi.' });
+        },
+        onFallbackRedirect: () => {
           setMessage({
             type: 'info',
             text: 'Halaman pembayaran Midtrans dibuka di tab baru. Setelah bayar, klik "Cek Status Bayar".',
           });
-        } else {
-          throw new Error('Gagal membuka jendela pembayaran Midtrans.');
-        }
-      }
+        },
+      });
     } catch (err) {
       setMessage({ type: 'error', text: err.message || 'Gagal memulai pembayaran Midtrans.' });
     } finally {
